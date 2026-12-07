@@ -48,6 +48,7 @@ import org.apache.iceberg.transforms.UnknownTransform;
 import org.apache.iceberg.types.Type;
 import org.apache.iceberg.types.Types;
 import org.apache.iceberg.util.ByteBuffers;
+import org.apache.iceberg.util.DateTimeUtil;
 import org.apache.iceberg.util.Pair;
 import org.apache.iceberg.util.PropertyUtil;
 import org.apache.spark.SparkEnv;
@@ -63,9 +64,11 @@ import org.apache.spark.sql.types.DataType;
 import org.apache.spark.sql.types.DataTypes;
 import org.apache.spark.sql.types.Decimal;
 import org.apache.spark.sql.types.StructType;
+import org.apache.spark.sql.types.TimestampNTZNanosType;
 import org.apache.spark.storage.BlockManager;
 import org.apache.spark.storage.BlockManagerId;
 import org.apache.spark.storage.BlockManagerMaster;
+import org.apache.spark.unsafe.types.TimestampNanosVal;
 import org.apache.spark.unsafe.types.UTF8String;
 import scala.collection.JavaConverters;
 import scala.collection.Seq;
@@ -331,6 +334,51 @@ public class SparkUtil {
   }
 
   /**
+   * The precision of Spark's nanosecond timestamp types that corresponds to Iceberg's {@code
+   * timestamp_ns}, which always stores nanoseconds. Spark also allows precision 7 and 8, which
+   * Iceberg widens to nanoseconds because it has no narrower sub-microsecond type.
+   */
+  public static final int TIMESTAMP_NANO_PRECISION = TimestampNTZNanosType.NANOS_PRECISION();
+
+  /** Converts signed epoch nanoseconds to Spark's timestamp representation. */
+  public static TimestampNanosVal toTimestampNanos(long nanos) {
+    return new TimestampNanosVal(Math.floorDiv(nanos, 1000), (short) Math.floorMod(nanos, 1000));
+  }
+
+  /**
+   * Converts a Spark timestamp to signed epoch nanoseconds.
+   *
+   * <p>Spark's representation covers a wider range than Iceberg's {@code timestamp_ns}, so values
+   * outside the range of a signed 64-bit nanosecond count are rejected.
+   *
+   * @param value a Spark nanosecond timestamp
+   * @return nanoseconds from the Unix epoch
+   * @throws IllegalArgumentException if the value cannot be represented as {@code timestamp_ns}
+   */
+  public static long fromTimestampNanos(TimestampNanosVal value) {
+    try {
+      // Shift negative micros before multiplying so Long.MIN_VALUE remains representable.
+      if (value.epochMicros < 0) {
+        return Math.addExact(
+            Math.multiplyExact(value.epochMicros + 1, 1000), value.nanosWithinMicro - 1000);
+      }
+
+      return Math.addExact(Math.multiplyExact(value.epochMicros, 1000), value.nanosWithinMicro);
+    } catch (ArithmeticException e) {
+      // the exact arithmetic above is the authority on what fits, so report its failure in terms
+      // of the timestamp_ns range rather than pre-checking the micros and sub-micro parts
+      throw new IllegalArgumentException(
+          String.format(
+              "Cannot convert timestamp to timestamp_ns, outside the range [%s, %s]: %s (%sns)",
+              DateTimeUtil.nanosToIsoTimestamp(Long.MIN_VALUE),
+              DateTimeUtil.nanosToIsoTimestamp(Long.MAX_VALUE),
+              DateTimeUtil.microsToIsoTimestamp(value.epochMicros),
+              value.nanosWithinMicro),
+          e);
+    }
+  }
+
+  /**
    * Converts a value to pass into Spark from Iceberg's internal object model.
    *
    * @param type an Iceberg type
@@ -343,6 +391,8 @@ public class SparkUtil {
     }
 
     switch (type.typeId()) {
+      case TIMESTAMP_NANO:
+        return toTimestampNanos((long) value);
       case DECIMAL:
         return Decimal.apply((BigDecimal) value);
       case UUID:

@@ -54,6 +54,8 @@ import org.apache.spark.sql.types.ShortType;
 import org.apache.spark.sql.types.StringType;
 import org.apache.spark.sql.types.StructField;
 import org.apache.spark.sql.types.StructType;
+import org.apache.spark.sql.types.TimestampLTZNanosType;
+import org.apache.spark.sql.types.TimestampNTZNanosType;
 import org.apache.spark.sql.types.TimestampNTZType;
 import org.apache.spark.sql.types.TimestampType;
 import org.apache.spark.sql.types.VarcharType;
@@ -183,6 +185,12 @@ class SparkTypeToType extends SparkTypeVisitor<Type> {
 
     } else if (atomic instanceof DateType) {
       return Types.DateType.get();
+
+    } else if (atomic instanceof TimestampLTZNanosType) {
+      return Types.TimestampNanoType.withZone();
+
+    } else if (atomic instanceof TimestampNTZNanosType) {
+      return Types.TimestampNanoType.withoutZone();
 
     } else if (atomic instanceof TimestampType) {
       return Types.TimestampType.withZone();

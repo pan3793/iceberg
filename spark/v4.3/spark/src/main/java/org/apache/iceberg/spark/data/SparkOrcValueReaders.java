@@ -43,6 +43,7 @@ import org.apache.spark.sql.catalyst.util.ArrayData;
 import org.apache.spark.sql.catalyst.util.GenericArrayData;
 import org.apache.spark.sql.catalyst.util.MapData;
 import org.apache.spark.sql.types.Decimal;
+import org.apache.spark.unsafe.types.TimestampNanosVal;
 import org.apache.spark.unsafe.types.UTF8String;
 
 public class SparkOrcValueReaders {
@@ -54,6 +55,10 @@ public class SparkOrcValueReaders {
 
   public static OrcValueReader<UTF8String> uuids() {
     return UUIDReader.INSTANCE;
+  }
+
+  static OrcValueReader<TimestampNanosVal> timestampNanos() {
+    return TimestampNanoReader.INSTANCE;
   }
 
   public static OrcValueReader<Long> timestampTzs() {
@@ -194,6 +199,21 @@ public class SparkOrcValueReaders {
       ByteBuffer buffer =
           ByteBuffer.wrap(bytesVector.vector[row], bytesVector.start[row], bytesVector.length[row]);
       return UTF8String.fromString(UUIDUtil.convert(buffer).toString());
+    }
+  }
+
+  private static class TimestampNanoReader implements OrcValueReader<TimestampNanosVal> {
+    private static final TimestampNanoReader INSTANCE = new TimestampNanoReader();
+
+    private TimestampNanoReader() {}
+
+    @Override
+    public TimestampNanosVal nonNullRead(ColumnVector vector, int row) {
+      TimestampColumnVector tcv = (TimestampColumnVector) vector;
+      // time is millis and nanos is the remainder within the second, both always non-negative
+      long micros =
+          Math.floorDiv(tcv.time[row], 1_000) * 1_000_000 + Math.floorDiv(tcv.nanos[row], 1000);
+      return new TimestampNanosVal(micros, (short) (tcv.nanos[row] % 1000));
     }
   }
 

@@ -31,9 +31,11 @@ import java.util.List;
 import java.util.Map;
 import org.apache.iceberg.Schema;
 import org.apache.iceberg.data.Record;
+import org.apache.iceberg.spark.SparkUtil;
 import org.apache.iceberg.types.Type;
 import org.apache.iceberg.types.Types;
 import org.apache.iceberg.util.ByteBuffers;
+import org.apache.iceberg.util.DateTimeUtil;
 import org.apache.iceberg.variants.Variant;
 import org.apache.spark.sql.catalyst.InternalRow;
 import org.apache.spark.sql.catalyst.expressions.GenericInternalRow;
@@ -78,6 +80,11 @@ public class InternalRowConverter {
           ((Types.TimestampType) type).shouldAdjustToUTC()
               ? ChronoUnit.MICROS.between(EPOCH, (OffsetDateTime) value)
               : ChronoUnit.MICROS.between(EPOCH, ((LocalDateTime) value).atZone(ZoneId.of("UTC")));
+      case TIMESTAMP_NANO ->
+          ((Types.TimestampNanoType) type).shouldAdjustToUTC()
+              ? SparkUtil.toTimestampNanos(
+                  DateTimeUtil.nanosFromTimestamptz((OffsetDateTime) value))
+              : SparkUtil.toTimestampNanos(DateTimeUtil.nanosFromTimestamp((LocalDateTime) value));
       case STRING -> UTF8String.fromString((String) value);
       case UUID -> UTF8String.fromString(value.toString());
       case FIXED, BINARY -> toByteArray(value);

@@ -19,6 +19,11 @@
 package org.apache.iceberg.spark;
 
 import java.nio.ByteBuffer;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.apache.iceberg.Schema;
@@ -29,6 +34,7 @@ import org.apache.iceberg.relocated.com.google.common.collect.Maps;
 import org.apache.iceberg.types.Type;
 import org.apache.iceberg.types.Types;
 import org.apache.iceberg.util.ByteBuffers;
+import org.apache.iceberg.util.DateTimeUtil;
 import org.apache.spark.sql.Row;
 import org.apache.spark.sql.catalyst.util.DateTimeUtils;
 
@@ -74,6 +80,8 @@ public class SparkValueConverter {
         return DateTimeUtils.anyToDays(object);
       case TIMESTAMP:
         return DateTimeUtils.anyToMicros(object);
+      case TIMESTAMP_NANO:
+        return toEpochNanos(object);
       case BINARY:
         return ByteBuffer.wrap((byte[]) object);
       case INTEGER:
@@ -88,6 +96,29 @@ public class SparkValueConverter {
         return object;
       default:
         throw new UnsupportedOperationException("Not a supported type: " + type);
+    }
+  }
+
+  /**
+   * Converts an external Spark timestamp to nanoseconds from the epoch.
+   *
+   * <p>Spark passes nanosecond timestamps out as {@link Instant} or {@link LocalDateTime}, both of
+   * which carry nanosecond precision, so unlike {@code timestamp} this cannot go through {@link
+   * DateTimeUtils}, which works in microseconds.
+   */
+  private static long toEpochNanos(Object object) {
+    if (object instanceof Instant) {
+      return DateTimeUtil.nanosFromTimestamptz(((Instant) object).atOffset(ZoneOffset.UTC));
+    } else if (object instanceof OffsetDateTime) {
+      return DateTimeUtil.nanosFromTimestamptz((OffsetDateTime) object);
+    } else if (object instanceof LocalDateTime) {
+      return DateTimeUtil.nanosFromTimestamp((LocalDateTime) object);
+    } else if (object instanceof Timestamp) {
+      return DateTimeUtil.nanosFromTimestamptz(
+          ((Timestamp) object).toInstant().atOffset(ZoneOffset.UTC));
+    } else {
+      throw new UnsupportedOperationException(
+          "Cannot convert to timestamp_ns: " + object.getClass().getName());
     }
   }
 
@@ -138,6 +169,13 @@ public class SparkValueConverter {
           return DateTimeUtils.microsToInstant((long) object);
         } else {
           return DateTimeUtils.microsToLocalDateTime((long) object);
+        }
+      case TIMESTAMP_NANO:
+        Types.TimestampNanoType tsNano = (Types.TimestampNanoType) type.asPrimitiveType();
+        if (tsNano.shouldAdjustToUTC()) {
+          return DateTimeUtil.timestamptzFromNanos((long) object).toInstant();
+        } else {
+          return DateTimeUtil.timestampFromNanos((long) object);
         }
       case BINARY:
         return ByteBuffers.toByteArray((ByteBuffer) object);

@@ -24,7 +24,9 @@ import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.util.Set;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableSet;
+import org.apache.iceberg.spark.SparkUtil;
 import org.apache.iceberg.util.BucketUtil;
+import org.apache.iceberg.util.DateTimeUtil;
 import org.apache.spark.sql.catalyst.InternalRow;
 import org.apache.spark.sql.connector.catalog.functions.BoundFunction;
 import org.apache.spark.sql.connector.catalog.functions.Reducer;
@@ -43,8 +45,11 @@ import org.apache.spark.sql.types.ShortType;
 import org.apache.spark.sql.types.StringType;
 import org.apache.spark.sql.types.StructField;
 import org.apache.spark.sql.types.StructType;
+import org.apache.spark.sql.types.TimestampLTZNanosType;
+import org.apache.spark.sql.types.TimestampNTZNanosType;
 import org.apache.spark.sql.types.TimestampNTZType;
 import org.apache.spark.sql.types.TimestampType;
+import org.apache.spark.unsafe.types.TimestampNanosVal;
 import org.apache.spark.unsafe.types.UTF8String;
 
 /**
@@ -93,6 +98,8 @@ public class BucketFunction implements UnboundFunction {
       return new BucketLong(type);
     } else if (type instanceof TimestampNTZType) {
       return new BucketLong(type);
+    } else if (type instanceof TimestampLTZNanosType || type instanceof TimestampNTZNanosType) {
+      return new BucketTimestampNanos(type);
     } else if (type instanceof DecimalType) {
       return new BucketDecimal(type);
     } else if (type instanceof StringType) {
@@ -226,6 +233,47 @@ public class BucketFunction implements UnboundFunction {
         return null;
       } else {
         return invoke(input.getInt(NUM_BUCKETS_ORDINAL), input.getLong(VALUE_ORDINAL));
+      }
+    }
+  }
+
+  // Nanosecond timestamps hash as microseconds so that bucket(timestamp_ns) assigns the same
+  // bucket as bucket(timestamp) for the same instant, matching Bucket.BucketTimestampNano
+  public static class BucketTimestampNanos extends BucketBase {
+    private final DataType sqlType;
+
+    // magic function for usage with codegen - needs to be static
+    public static int invoke(int numBuckets, TimestampNanosVal value) {
+      return apply(numBuckets, hash(value));
+    }
+
+    // Visible for testing
+    public static int hash(TimestampNanosVal value) {
+      return BucketUtil.hash(DateTimeUtil.nanosToMicros(SparkUtil.fromTimestampNanos(value)));
+    }
+
+    public BucketTimestampNanos(DataType sqlType) {
+      this.sqlType = sqlType;
+    }
+
+    @Override
+    public DataType[] inputTypes() {
+      return new DataType[] {DataTypes.IntegerType, sqlType};
+    }
+
+    @Override
+    public String canonicalName() {
+      return String.format("iceberg.bucket(%s)", sqlType.catalogString());
+    }
+
+    @Override
+    public Integer produceResult(InternalRow input) {
+      if (input.isNullAt(NUM_BUCKETS_ORDINAL) || input.isNullAt(VALUE_ORDINAL)) {
+        return null;
+      } else if (sqlType instanceof TimestampLTZNanosType) {
+        return invoke(input.getInt(NUM_BUCKETS_ORDINAL), input.getTimestampLTZNanos(VALUE_ORDINAL));
+      } else {
+        return invoke(input.getInt(NUM_BUCKETS_ORDINAL), input.getTimestampNTZNanos(VALUE_ORDINAL));
       }
     }
   }

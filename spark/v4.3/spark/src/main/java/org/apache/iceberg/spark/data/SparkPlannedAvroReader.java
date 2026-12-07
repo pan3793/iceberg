@@ -37,6 +37,7 @@ import org.apache.iceberg.types.Type;
 import org.apache.iceberg.types.Types;
 import org.apache.iceberg.util.Pair;
 import org.apache.spark.sql.catalyst.InternalRow;
+import org.apache.spark.unsafe.types.TimestampNanosVal;
 
 public class SparkPlannedAvroReader implements DatumReader<InternalRow>, SupportsRowPosition {
 
@@ -149,6 +150,10 @@ public class SparkPlannedAvroReader implements DatumReader<InternalRow>, Support
           case "timestamp-micros":
             // Spark uses the same representation
             return ValueReaders.longs();
+
+          case "timestamp-nanos":
+            return (ValueReader<TimestampNanosVal>)
+                (decoder, ignored) -> SparkUtil.toTimestampNanos(decoder.readLong());
 
           case "decimal":
             return SparkValueReaders.decimal(

@@ -38,6 +38,7 @@ import org.apache.iceberg.relocated.com.google.common.collect.Lists;
 import org.apache.iceberg.relocated.com.google.common.collect.Maps;
 import org.apache.iceberg.relocated.com.google.common.collect.Sets;
 import org.apache.iceberg.spark.SparkSchemaUtil;
+import org.apache.iceberg.spark.SparkUtil;
 import org.apache.iceberg.types.Type;
 import org.apache.iceberg.types.TypeUtil;
 import org.apache.iceberg.types.Types;
@@ -359,6 +360,8 @@ public class RandomData {
       switch (primitive.typeId()) {
         case STRING:
           return UTF8String.fromString((String) obj);
+        case TIMESTAMP_NANO:
+          return SparkUtil.toTimestampNanos((long) obj);
         case DECIMAL:
           return Decimal.apply((BigDecimal) obj);
         case UUID:

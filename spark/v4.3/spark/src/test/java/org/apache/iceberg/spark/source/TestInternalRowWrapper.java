@@ -28,10 +28,14 @@ import org.apache.iceberg.data.InternalRecordWrapper;
 import org.apache.iceberg.data.RandomGenericData;
 import org.apache.iceberg.data.Record;
 import org.apache.iceberg.spark.SparkSchemaUtil;
+import org.apache.iceberg.spark.SparkUtil;
 import org.apache.iceberg.spark.data.RandomData;
+import org.apache.iceberg.types.Types;
 import org.apache.iceberg.util.StructLikeWrapper;
 import org.apache.spark.sql.catalyst.InternalRow;
+import org.apache.spark.sql.catalyst.expressions.GenericInternalRow;
 import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 public class TestInternalRowWrapper extends RecordWrapperTestBase {
 
@@ -47,16 +51,26 @@ public class TestInternalRowWrapper extends RecordWrapperTestBase {
     // Spark does not support time fields.
   }
 
-  @Disabled
-  @Override
-  public void testTimestampNanoWithoutZone() {
-    // Spark does not support nanosecond timestamp without zone.
-  }
-
-  @Disabled
-  @Override
-  public void testTimestampNanoWithZone() {
-    // Spark does not support nanosecond timestamp with zone.
+  // testTimestampNanoWithoutZone and testTimestampNanoWithZone run against random values from
+  // RandomData; this covers the boundaries of timestamp_ns that random values will not reach
+  @Test
+  void wrapsNanosecondTimestampBoundaries() {
+    Schema schema =
+        new Schema(
+            Types.NestedField.optional(1, "ts", Types.TimestampNanoType.withoutZone()),
+            Types.NestedField.optional(2, "tz", Types.TimestampNanoType.withZone()));
+    InternalRowWrapper wrapper =
+        new InternalRowWrapper(SparkSchemaUtil.convert(schema), schema.asStruct());
+    wrapper.wrap(
+        new GenericInternalRow(
+            new Object[] {
+              SparkUtil.toTimestampNanos(-1), SparkUtil.toTimestampNanos(Long.MIN_VALUE)
+            }));
+    assertThat(wrapper.get(0, Long.class)).isEqualTo(-1L);
+    assertThat(wrapper.get(1, Long.class)).isEqualTo(Long.MIN_VALUE);
+    wrapper.wrap(new GenericInternalRow(new Object[] {null, null}));
+    assertThat(wrapper.get(0, Long.class)).isNull();
+    assertThat(wrapper.get(1, Long.class)).isNull();
   }
 
   @Override

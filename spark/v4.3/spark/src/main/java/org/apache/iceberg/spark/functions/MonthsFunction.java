@@ -18,14 +18,18 @@
  */
 package org.apache.iceberg.spark.functions;
 
+import org.apache.iceberg.spark.SparkUtil;
 import org.apache.iceberg.util.DateTimeUtil;
 import org.apache.spark.sql.catalyst.InternalRow;
 import org.apache.spark.sql.connector.catalog.functions.BoundFunction;
 import org.apache.spark.sql.types.DataType;
 import org.apache.spark.sql.types.DataTypes;
 import org.apache.spark.sql.types.DateType;
+import org.apache.spark.sql.types.TimestampLTZNanosType;
+import org.apache.spark.sql.types.TimestampNTZNanosType;
 import org.apache.spark.sql.types.TimestampNTZType;
 import org.apache.spark.sql.types.TimestampType;
+import org.apache.spark.unsafe.types.TimestampNanosVal;
 
 /**
  * A Spark function implementation for the Iceberg month transform.
@@ -42,6 +46,10 @@ public class MonthsFunction extends UnaryUnboundFunction {
       return new TimestampToMonthsFunction();
     } else if (valueType instanceof TimestampNTZType) {
       return new TimestampNtzToMonthsFunction();
+    } else if (valueType instanceof TimestampLTZNanosType) {
+      return new TimestampLtzNanosToMonthsFunction();
+    } else if (valueType instanceof TimestampNTZNanosType) {
+      return new TimestampNtzNanosToMonthsFunction();
     } else {
       throw new UnsupportedOperationException(
           "Expected value to be date or timestamp: " + valueType.catalogString());
@@ -138,6 +146,52 @@ public class MonthsFunction extends UnaryUnboundFunction {
     public Integer produceResult(InternalRow input) {
       // return null for null input to match what Spark does in codegen
       return input.isNullAt(0) ? null : invoke(input.getLong(0));
+    }
+  }
+
+  public static class TimestampLtzNanosToMonthsFunction extends BaseToMonthsFunction {
+    // magic method used in codegen
+    public static int invoke(TimestampNanosVal value) {
+      return DateTimeUtil.nanosToMonths(SparkUtil.fromTimestampNanos(value));
+    }
+
+    @Override
+    public DataType[] inputTypes() {
+      return new DataType[] {new TimestampLTZNanosType(SparkUtil.TIMESTAMP_NANO_PRECISION)};
+    }
+
+    @Override
+    public String canonicalName() {
+      return "iceberg.months(timestamp_ltz(9))";
+    }
+
+    @Override
+    public Integer produceResult(InternalRow input) {
+      // return null for null input to match what Spark does in codegen
+      return input.isNullAt(0) ? null : invoke(input.getTimestampLTZNanos(0));
+    }
+  }
+
+  public static class TimestampNtzNanosToMonthsFunction extends BaseToMonthsFunction {
+    // magic method used in codegen
+    public static int invoke(TimestampNanosVal value) {
+      return DateTimeUtil.nanosToMonths(SparkUtil.fromTimestampNanos(value));
+    }
+
+    @Override
+    public DataType[] inputTypes() {
+      return new DataType[] {new TimestampNTZNanosType(SparkUtil.TIMESTAMP_NANO_PRECISION)};
+    }
+
+    @Override
+    public String canonicalName() {
+      return "iceberg.months(timestamp_ntz(9))";
+    }
+
+    @Override
+    public Integer produceResult(InternalRow input) {
+      // return null for null input to match what Spark does in codegen
+      return input.isNullAt(0) ? null : invoke(input.getTimestampNTZNanos(0));
     }
   }
 }

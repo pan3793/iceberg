@@ -115,7 +115,9 @@ public class SparkOrcReader implements OrcRowReader<InternalRow> {
           return OrcValueReaders.doubles();
         case TIMESTAMP_INSTANT:
         case TIMESTAMP:
-          return SparkOrcValueReaders.timestampTzs();
+          return iPrimitive.typeId() == Type.TypeID.TIMESTAMP_NANO
+              ? SparkOrcValueReaders.timestampNanos()
+              : SparkOrcValueReaders.timestampTzs();
         case DECIMAL:
           return SparkOrcValueReaders.decimals(primitive.getPrecision(), primitive.getScale());
         case CHAR:

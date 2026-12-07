@@ -18,6 +18,7 @@
  */
 package org.apache.iceberg.spark.functions;
 
+import org.apache.iceberg.spark.SparkUtil;
 import org.apache.iceberg.util.DateTimeUtil;
 import org.apache.spark.sql.catalyst.InternalRow;
 import org.apache.spark.sql.connector.catalog.functions.BoundFunction;
@@ -26,8 +27,11 @@ import org.apache.spark.sql.connector.catalog.functions.ReducibleFunction;
 import org.apache.spark.sql.types.DataType;
 import org.apache.spark.sql.types.DataTypes;
 import org.apache.spark.sql.types.DateType;
+import org.apache.spark.sql.types.TimestampLTZNanosType;
+import org.apache.spark.sql.types.TimestampNTZNanosType;
 import org.apache.spark.sql.types.TimestampNTZType;
 import org.apache.spark.sql.types.TimestampType;
+import org.apache.spark.unsafe.types.TimestampNanosVal;
 
 /**
  * A Spark function implementation for the Iceberg day transform.
@@ -44,6 +48,10 @@ public class DaysFunction extends UnaryUnboundFunction {
       return new TimestampToDaysFunction();
     } else if (valueType instanceof TimestampNTZType) {
       return new TimestampNtzToDaysFunction();
+    } else if (valueType instanceof TimestampLTZNanosType) {
+      return new TimestampLtzNanosToDaysFunction();
+    } else if (valueType instanceof TimestampNTZNanosType) {
+      return new TimestampNtzNanosToDaysFunction();
     } else {
       throw new UnsupportedOperationException(
           "Expected value to be date or timestamp: " + valueType.catalogString());
@@ -147,6 +155,52 @@ public class DaysFunction extends UnaryUnboundFunction {
     public Integer produceResult(InternalRow input) {
       // return null for null input to match what Spark does in codegen
       return input.isNullAt(0) ? null : invoke(input.getLong(0));
+    }
+  }
+
+  public static class TimestampLtzNanosToDaysFunction extends BaseToDaysFunction {
+    // magic method used in codegen
+    public static int invoke(TimestampNanosVal value) {
+      return DateTimeUtil.nanosToDays(SparkUtil.fromTimestampNanos(value));
+    }
+
+    @Override
+    public DataType[] inputTypes() {
+      return new DataType[] {new TimestampLTZNanosType(SparkUtil.TIMESTAMP_NANO_PRECISION)};
+    }
+
+    @Override
+    public String canonicalName() {
+      return "iceberg.days(timestamp_ltz(9))";
+    }
+
+    @Override
+    public Integer produceResult(InternalRow input) {
+      // return null for null input to match what Spark does in codegen
+      return input.isNullAt(0) ? null : invoke(input.getTimestampLTZNanos(0));
+    }
+  }
+
+  public static class TimestampNtzNanosToDaysFunction extends BaseToDaysFunction {
+    // magic method used in codegen
+    public static int invoke(TimestampNanosVal value) {
+      return DateTimeUtil.nanosToDays(SparkUtil.fromTimestampNanos(value));
+    }
+
+    @Override
+    public DataType[] inputTypes() {
+      return new DataType[] {new TimestampNTZNanosType(SparkUtil.TIMESTAMP_NANO_PRECISION)};
+    }
+
+    @Override
+    public String canonicalName() {
+      return "iceberg.days(timestamp_ntz(9))";
+    }
+
+    @Override
+    public Integer produceResult(InternalRow input) {
+      // return null for null input to match what Spark does in codegen
+      return input.isNullAt(0) ? null : invoke(input.getTimestampNTZNanos(0));
     }
   }
 }

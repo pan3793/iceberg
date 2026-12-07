@@ -33,11 +33,13 @@ import org.apache.iceberg.avro.ValueWriter;
 import org.apache.iceberg.avro.ValueWriters;
 import org.apache.iceberg.relocated.com.google.common.base.Preconditions;
 import org.apache.iceberg.spark.SparkSchemaUtil;
+import org.apache.iceberg.spark.SparkUtil;
 import org.apache.spark.sql.catalyst.InternalRow;
 import org.apache.spark.sql.types.ByteType;
 import org.apache.spark.sql.types.DataType;
 import org.apache.spark.sql.types.ShortType;
 import org.apache.spark.sql.types.StructType;
+import org.apache.spark.unsafe.types.TimestampNanosVal;
 
 public class SparkAvroWriter implements MetricsAwareDatumWriter<InternalRow> {
   private final StructType dsSchema;
@@ -130,6 +132,10 @@ public class SparkAvroWriter implements MetricsAwareDatumWriter<InternalRow> {
           case "timestamp-micros":
             // Spark uses the same representation
             return ValueWriters.longs();
+
+          case "timestamp-nanos":
+            return (ValueWriter<TimestampNanosVal>)
+                (value, encoder) -> encoder.writeLong(SparkUtil.fromTimestampNanos(value));
 
           case "decimal":
             LogicalTypes.Decimal decimal = (LogicalTypes.Decimal) logicalType;

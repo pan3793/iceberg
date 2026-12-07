@@ -24,6 +24,7 @@ import java.nio.ByteOrder;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -39,6 +40,7 @@ import org.apache.iceberg.spark.SparkUtil;
 import org.apache.iceberg.types.Type;
 import org.apache.iceberg.types.Types;
 import org.apache.iceberg.util.ByteBuffers;
+import org.apache.iceberg.util.DateTimeUtil;
 import org.apache.iceberg.variants.Variant;
 import org.apache.spark.sql.catalyst.InternalRow;
 import org.apache.spark.sql.catalyst.util.ArrayBasedMapData;
@@ -162,18 +164,29 @@ class StructInternalRow extends InternalRow {
 
   @Override
   public TimestampNanosVal getTimestampNTZNanos(int ordinal) {
-    // SPARK-56981 (4.3.0): nanosWithinMicro is the sub-microsecond remainder, in [0, 999].
-    // Iceberg timestamps mapped by this module have microsecond precision, so it is always 0.
-    // TODO: support nanosecond timestamps once this module supports mapping timestamp_ns.
-    return new TimestampNanosVal(getLong(ordinal), (short) 0);
+    return SparkUtil.toTimestampNanos(getEpochNanos(ordinal));
   }
 
   @Override
   public TimestampNanosVal getTimestampLTZNanos(int ordinal) {
-    // SPARK-56981 (4.3.0): nanosWithinMicro is the sub-microsecond remainder, in [0, 999].
-    // Iceberg timestamps mapped by this module have microsecond precision, so it is always 0.
-    // TODO: support nanosecond timestamps once this module supports mapping timestamp_ns.
-    return new TimestampNanosVal(getLong(ordinal), (short) 0);
+    return SparkUtil.toTimestampNanos(getEpochNanos(ordinal));
+  }
+
+  // timestamp_ns is held as nanoseconds from the epoch, so it cannot share getLong, which reads
+  // the microsecond representation used by timestamp
+  private long getEpochNanos(int ordinal) {
+    Object nanoVal = struct.get(ordinal, Object.class);
+
+    if (nanoVal instanceof Long) {
+      return (long) nanoVal;
+    } else if (nanoVal instanceof OffsetDateTime) {
+      return DateTimeUtil.nanosFromTimestamptz((OffsetDateTime) nanoVal);
+    } else if (nanoVal instanceof LocalDateTime) {
+      return DateTimeUtil.nanosFromTimestamp((LocalDateTime) nanoVal);
+    } else {
+      throw new IllegalStateException(
+          "Unknown type for timestamp_ns field. Type name: " + nanoVal.getClass().getName());
+    }
   }
 
   @Override

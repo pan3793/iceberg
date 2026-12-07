@@ -39,6 +39,8 @@ import org.apache.iceberg.orc.ORC;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.relocated.com.google.common.collect.Iterators;
 import org.apache.iceberg.spark.data.vectorized.VectorizedSparkOrcReaders;
+import org.apache.iceberg.types.Type;
+import org.apache.iceberg.types.TypeUtil;
 import org.apache.iceberg.types.Types;
 import org.apache.iceberg.variants.ShreddedObject;
 import org.apache.iceberg.variants.Variant;
@@ -53,6 +55,11 @@ public class TestSparkOrcReader extends AvroDataTestBase {
       new Schema(
           required(100, "id", Types.LongType.get()),
           required(101, "payload", Types.VariantType.get()));
+
+  @Override
+  protected boolean supportsTimestampNanos() {
+    return true;
+  }
 
   @Override
   protected void writeAndValidate(Schema schema) throws IOException {
@@ -98,6 +105,13 @@ public class TestSparkOrcReader extends AvroDataTestBase {
         assertEquals(schema, expectedRows.next(), actualRows.next());
       }
       assertThat(actualRows).as("Should not have extra rows").isExhausted();
+    }
+
+    // Spark reads a nanosecond timestamp out of a ColumnVector as two child vectors, which
+    // IcebergOrcColumnVector does not expose, so the vectorized reader cannot produce one.
+    // SparkBatch disables vectorized reads for timestamp_ns for the same reason.
+    if (TypeUtil.find(schema, type -> type.typeId() == Type.TypeID.TIMESTAMP_NANO) != null) {
+      return;
     }
 
     try (CloseableIterable<ColumnarBatch> reader =
