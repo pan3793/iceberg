@@ -95,10 +95,10 @@ public final class ORCSchemaUtil {
   /**
    * The name of the ORC {@link TypeDescription} attribute indicating the Iceberg timestamp unit.
    */
-  static final String TIMESTAMP_UNIT = "iceberg.timestamp-unit";
+  public static final String TIMESTAMP_UNIT = "iceberg.timestamp-unit";
 
-  static final String MICROS = "MICROS";
-  static final String NANOS = "NANOS";
+  public static final String MICROS = "MICROS";
+  public static final String NANOS = "NANOS";
 
   private static final ImmutableMultimap<Type.TypeID, TypeDescription.Category> TYPE_MAPPING =
       ImmutableMultimap.<Type.TypeID, TypeDescription.Category>builder()

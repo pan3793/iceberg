@@ -44,8 +44,10 @@ import org.apache.iceberg.MetadataColumns;
 import org.apache.iceberg.data.GenericDataUtil;
 import org.apache.iceberg.data.Record;
 import org.apache.iceberg.relocated.com.google.common.collect.Lists;
+import org.apache.iceberg.spark.SparkUtil;
 import org.apache.iceberg.types.Type;
 import org.apache.iceberg.types.Types;
+import org.apache.iceberg.util.DateTimeUtil;
 import org.apache.iceberg.variants.Variant;
 import org.apache.iceberg.variants.VariantMetadata;
 import org.apache.iceberg.variants.VariantTestUtil;
@@ -185,6 +187,18 @@ public class GenericsHelpers {
               .as("Should expect an LocalDateTime")
               .isInstanceOf(LocalDateTime.class);
 
+          assertThat(actual).as("Timestamp should be equal").isEqualTo(expected);
+        }
+        break;
+      case TIMESTAMP_NANO:
+        Types.TimestampNanoType tsNanoType = (Types.TimestampNanoType) type;
+        if (tsNanoType.shouldAdjustToUTC()) {
+          assertThat(actual).as("Should be an Instant").isInstanceOf(Instant.class);
+          assertThat(((Instant) actual).atOffset(ZoneOffset.UTC))
+              .as("Timestamp should be equal")
+              .isEqualTo(expected);
+        } else {
+          assertThat(actual).as("Should be a LocalDateTime").isInstanceOf(LocalDateTime.class);
           assertThat(actual).as("Timestamp should be equal").isEqualTo(expected);
         }
         break;
@@ -397,6 +411,28 @@ public class GenericsHelpers {
           assertThat(actual)
               .as("Primitive value should be equal to expected")
               .isEqualTo(expectedMicros);
+        }
+        break;
+      case TIMESTAMP_NANO:
+        Types.TimestampNanoType timestampNanoType = (Types.TimestampNanoType) type;
+        if (timestampNanoType.shouldAdjustToUTC()) {
+          assertThat(expected)
+              .as("Should expect an OffsetDateTime")
+              .isInstanceOf(OffsetDateTime.class);
+          assertThat(actual)
+              .as("Primitive value should be equal to expected")
+              .isEqualTo(
+                  SparkUtil.toTimestampNanos(
+                      DateTimeUtil.nanosFromTimestamptz((OffsetDateTime) expected)));
+        } else {
+          assertThat(expected)
+              .as("Should expect a LocalDateTime")
+              .isInstanceOf(LocalDateTime.class);
+          assertThat(actual)
+              .as("Primitive value should be equal to expected")
+              .isEqualTo(
+                  SparkUtil.toTimestampNanos(
+                      DateTimeUtil.nanosFromTimestamp((LocalDateTime) expected)));
         }
         break;
       case STRING:

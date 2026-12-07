@@ -41,6 +41,7 @@ import org.apache.iceberg.parquet.ParquetVariantReaders.DelegatingValueReader;
 import org.apache.iceberg.parquet.ParquetVariantVisitor;
 import org.apache.iceberg.parquet.TypeWithSchemaVisitor;
 import org.apache.iceberg.parquet.VariantReaderBuilder;
+import org.apache.iceberg.relocated.com.google.common.base.Preconditions;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableList;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
 import org.apache.iceberg.relocated.com.google.common.collect.Lists;
@@ -237,6 +238,18 @@ public class SparkParquetReaders {
         return new GeographyReader(desc, geographySridFromCrs(crs));
       }
 
+      if (logicalType instanceof LogicalTypeAnnotation.TimestampLogicalTypeAnnotation
+          && ((LogicalTypeAnnotation.TimestampLogicalTypeAnnotation) logicalType).getUnit()
+              == LogicalTypeAnnotation.TimeUnit.NANOS) {
+        // TIMESTAMP(NANOS) has no ConvertedType, so it would otherwise fall through to the
+        // physical-type switch below and be read as a plain long
+        Preconditions.checkArgument(
+            expected == null || expected.typeId() == TypeID.TIMESTAMP_NANO,
+            "Cannot read timestamp_ns as %s",
+            expected);
+        return new TimestampNanosReader(desc);
+      }
+
       if (primitive.getOriginalType() != null) {
         switch (primitive.getOriginalType()) {
           case ENUM:
@@ -314,6 +327,17 @@ public class SparkParquetReaders {
 
     protected MessageType type() {
       return type;
+    }
+  }
+
+  private static class TimestampNanosReader extends PrimitiveReader<TimestampNanosVal> {
+    TimestampNanosReader(ColumnDescriptor desc) {
+      super(desc);
+    }
+
+    @Override
+    public TimestampNanosVal read(TimestampNanosVal reuse) {
+      return SparkUtil.toTimestampNanos(column.nextLong());
     }
   }
 
@@ -772,18 +796,12 @@ public class SparkParquetReaders {
 
     @Override
     public TimestampNanosVal getTimestampNTZNanos(int ordinal) {
-      // SPARK-56981 (4.3.0): nanosWithinMicro is the sub-microsecond remainder, in [0, 999].
-      // Iceberg timestamps mapped by this module have microsecond precision, so it is always 0.
-      // TODO: support nanosecond timestamps once this module supports mapping timestamp_ns.
-      return new TimestampNanosVal(getLong(ordinal), (short) 0);
+      return (TimestampNanosVal) values[ordinal];
     }
 
     @Override
     public TimestampNanosVal getTimestampLTZNanos(int ordinal) {
-      // SPARK-56981 (4.3.0): nanosWithinMicro is the sub-microsecond remainder, in [0, 999].
-      // Iceberg timestamps mapped by this module have microsecond precision, so it is always 0.
-      // TODO: support nanosecond timestamps once this module supports mapping timestamp_ns.
-      return new TimestampNanosVal(getLong(ordinal), (short) 0);
+      return (TimestampNanosVal) values[ordinal];
     }
 
     @Override

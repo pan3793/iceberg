@@ -24,6 +24,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 import org.apache.iceberg.FieldMetrics;
 import org.apache.iceberg.orc.OrcValueWriter;
+import org.apache.iceberg.spark.SparkUtil;
 import org.apache.iceberg.util.UUIDUtil;
 import org.apache.orc.TypeDescription;
 import org.apache.orc.storage.common.type.HiveDecimal;
@@ -36,6 +37,7 @@ import org.apache.orc.storage.ql.exec.vector.TimestampColumnVector;
 import org.apache.spark.sql.catalyst.util.ArrayData;
 import org.apache.spark.sql.catalyst.util.MapData;
 import org.apache.spark.sql.types.Decimal;
+import org.apache.spark.unsafe.types.TimestampNanosVal;
 import org.apache.spark.unsafe.types.UTF8String;
 
 class SparkOrcValueWriters {
@@ -47,6 +49,10 @@ class SparkOrcValueWriters {
 
   static OrcValueWriter<?> uuids() {
     return UUIDWriter.INSTANCE;
+  }
+
+  static OrcValueWriter<TimestampNanosVal> timestampNanos() {
+    return TimestampNanoWriter.INSTANCE;
   }
 
   static OrcValueWriter<?> timestampTz() {
@@ -90,6 +96,21 @@ class SparkOrcValueWriters {
       // would then overwrite previous values
       ByteBuffer buffer = UUIDUtil.convertToByteBuffer(UUID.fromString(data.toString()));
       ((BytesColumnVector) output).setRef(rowId, buffer.array(), 0, buffer.array().length);
+    }
+  }
+
+  private static class TimestampNanoWriter implements OrcValueWriter<TimestampNanosVal> {
+    private static final TimestampNanoWriter INSTANCE = new TimestampNanoWriter();
+
+    @Override
+    public void nonNullWrite(int rowId, TimestampNanosVal data, ColumnVector output) {
+      // fromTimestampNanos rejects values outside the range of timestamp_ns, which Spark's
+      // representation can hold but Iceberg cannot
+      long epochNanos = SparkUtil.fromTimestampNanos(data);
+      TimestampColumnVector cv = (TimestampColumnVector) output;
+      cv.setIsUTC(true);
+      cv.time[rowId] = Math.floorDiv(epochNanos, 1_000_000); // millis
+      cv.nanos[rowId] = (int) Math.floorMod(epochNanos, 1_000_000_000); // nanos within the second
     }
   }
 

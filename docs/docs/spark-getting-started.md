@@ -153,6 +153,8 @@ This type conversion table describes how Spark types are converted to the Iceber
 | date            | date                       |       |
 | timestamp       | timestamp with timezone    |       |
 | timestamp_ntz    | timestamp without timezone |       |
+| timestamp_ltz(9)    | nanosecond timestamp with timezone | Spark 4.3+, requires `spark.sql.timestampNanosTypes.enabled`. Precision 7 and 8 also map here |
+| timestamp_ntz(9)    | nanosecond timestamp       | Spark 4.3+, requires `spark.sql.timestampNanosTypes.enabled`. Precision 7 and 8 also map here |
 | char            | string                     |       |
 | varchar         | string                     |       |
 | string          | string                     |       |
@@ -191,8 +193,8 @@ This type conversion table describes how Iceberg types are converted to the Spar
 | struct                     | struct                  |               |
 | list                       | array                   |               |
 | map                        | map                     |               |
-| nanosecond timestamp       |                         | Not supported |
-| nanosecond timestamp with timezone |                 | Not supported |
+| nanosecond timestamp       | timestamp_ntz(9)        | Spark 4.3+, requires `spark.sql.timestampNanosTypes.enabled` |
+| nanosecond timestamp with timezone | timestamp_ltz(9) | Spark 4.3+, requires `spark.sql.timestampNanosTypes.enabled` |
 | unknown                    | null                    | Spark 4.0+    |
 | variant                    | variant                 | Spark 4.0+    |
 | geometry                   |                         | Not supported |

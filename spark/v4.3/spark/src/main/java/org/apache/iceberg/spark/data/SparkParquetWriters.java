@@ -45,6 +45,7 @@ import org.apache.iceberg.parquet.VariantWriterBuilder;
 import org.apache.iceberg.relocated.com.google.common.base.Preconditions;
 import org.apache.iceberg.relocated.com.google.common.collect.Lists;
 import org.apache.iceberg.spark.SparkSchemaUtil;
+import org.apache.iceberg.spark.SparkUtil;
 import org.apache.iceberg.types.TypeUtil;
 import org.apache.iceberg.types.Types;
 import org.apache.iceberg.util.DecimalUtil;
@@ -75,6 +76,7 @@ import org.apache.spark.sql.types.StructField;
 import org.apache.spark.sql.types.StructType;
 import org.apache.spark.sql.types.VariantType;
 import org.apache.spark.unsafe.types.BinaryView;
+import org.apache.spark.unsafe.types.TimestampNanosVal;
 import org.apache.spark.unsafe.types.UTF8String;
 import org.apache.spark.unsafe.types.VariantVal;
 
@@ -259,6 +261,9 @@ public class SparkParquetWriters {
         if (timestampLogicalType.getUnit() == LogicalTypeAnnotation.TimeUnit.MICROS) {
           return Optional.of(ParquetValueWriters.longs(desc));
         }
+        if (timestampLogicalType.getUnit() == LogicalTypeAnnotation.TimeUnit.NANOS) {
+          return Optional.of(new TimestampNanosWriter(desc));
+        }
         return Optional.empty();
       }
 
@@ -365,6 +370,17 @@ public class SparkParquetWriters {
 
   private static PrimitiveWriter<byte[]> byteArrays(ColumnDescriptor desc) {
     return new ByteArrayWriter(desc);
+  }
+
+  private static class TimestampNanosWriter extends PrimitiveWriter<TimestampNanosVal> {
+    TimestampNanosWriter(ColumnDescriptor desc) {
+      super(desc);
+    }
+
+    @Override
+    public void write(int repetitionLevel, TimestampNanosVal value) {
+      column.writeLong(repetitionLevel, SparkUtil.fromTimestampNanos(value));
+    }
   }
 
   private static class UTF8StringWriter extends PrimitiveWriter<UTF8String> {

@@ -68,6 +68,11 @@ import org.junit.jupiter.api.Test;
 
 public class TestSparkParquetReader extends AvroDataTestBase {
   @Override
+  protected boolean supportsTimestampNanos() {
+    return true;
+  }
+
+  @Override
   protected void writeAndValidate(Schema schema) throws IOException {
     writeAndValidate(schema, schema);
   }

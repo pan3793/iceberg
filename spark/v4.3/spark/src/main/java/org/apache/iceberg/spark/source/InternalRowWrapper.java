@@ -24,6 +24,7 @@ import java.util.function.BiFunction;
 import java.util.stream.Stream;
 import org.apache.iceberg.StructLike;
 import org.apache.iceberg.relocated.com.google.common.base.Preconditions;
+import org.apache.iceberg.spark.SparkUtil;
 import org.apache.iceberg.types.Type;
 import org.apache.iceberg.types.Types;
 import org.apache.spark.sql.catalyst.InternalRow;
@@ -33,6 +34,8 @@ import org.apache.spark.sql.types.DecimalType;
 import org.apache.spark.sql.types.StringType;
 import org.apache.spark.sql.types.StructField;
 import org.apache.spark.sql.types.StructType;
+import org.apache.spark.sql.types.TimestampLTZNanosType;
+import org.apache.spark.sql.types.TimestampNTZNanosType;
 
 /**
  * Class to adapt a Spark {@code InternalRow} to Iceberg {@link StructLike} for uses like {@link
@@ -97,6 +100,10 @@ class InternalRowWrapper implements StructLike {
           row.getDecimal(pos, decimal.precision(), decimal.scale()).toJavaBigDecimal();
     } else if (type instanceof BinaryType) {
       return (row, pos) -> ByteBuffer.wrap(row.getBinary(pos));
+    } else if (type instanceof TimestampNTZNanosType) {
+      return (row, pos) -> SparkUtil.fromTimestampNanos(row.getTimestampNTZNanos(pos));
+    } else if (type instanceof TimestampLTZNanosType) {
+      return (row, pos) -> SparkUtil.fromTimestampNanos(row.getTimestampLTZNanos(pos));
     } else if (type instanceof StructType) {
       StructType structType = (StructType) type;
       InternalRowWrapper nestedWrapper =

@@ -48,6 +48,8 @@ import org.apache.spark.sql.types.NullType$;
 import org.apache.spark.sql.types.StringType$;
 import org.apache.spark.sql.types.StructField;
 import org.apache.spark.sql.types.StructType$;
+import org.apache.spark.sql.types.TimestampLTZNanosType;
+import org.apache.spark.sql.types.TimestampNTZNanosType;
 import org.apache.spark.sql.types.TimestampNTZType$;
 import org.apache.spark.sql.types.TimestampType$;
 import org.apache.spark.sql.types.VariantType$;
@@ -145,6 +147,13 @@ class TypeToSparkType extends TypeUtil.SchemaVisitor<DataType> {
           return TimestampType$.MODULE$;
         } else {
           return TimestampNTZType$.MODULE$;
+        }
+      case TIMESTAMP_NANO:
+        Types.TimestampNanoType tsNano = (Types.TimestampNanoType) primitive;
+        if (tsNano.shouldAdjustToUTC()) {
+          return new TimestampLTZNanosType(SparkUtil.TIMESTAMP_NANO_PRECISION);
+        } else {
+          return new TimestampNTZNanosType(SparkUtil.TIMESTAMP_NANO_PRECISION);
         }
       case STRING:
         return StringType$.MODULE$;

@@ -37,6 +37,7 @@ import org.apache.iceberg.spark.ParquetBatchReadConf;
 import org.apache.iceberg.spark.SparkReadConf;
 import org.apache.iceberg.spark.SparkUtil;
 import org.apache.iceberg.types.Type;
+import org.apache.iceberg.types.TypeUtil;
 import org.apache.iceberg.types.Types;
 import org.apache.spark.api.java.JavaSparkContext;
 import org.apache.spark.broadcast.Broadcast;
@@ -147,8 +148,8 @@ class SparkBatch implements Batch {
 
   // conditions for using Parquet batch reads:
   // - Parquet vectorization is enabled
-  // - only primitives, variant, or metadata columns are projected, excluding geometry
-  //   and geography which are primitives with no Arrow vector yet
+  // - only primitives, variant, or metadata columns are projected, excluding geometry, geography
+  //   and timestamp_ns which are primitives with no Arrow vector yet
   // - all tasks are of FileScanTask type and read only Parquet files
   private boolean useParquetBatchReads() {
     return readConf.parquetVectorizationEnabled()
@@ -176,9 +177,11 @@ class SparkBatch implements Batch {
     }
 
     Type type = field.type();
-    // Geometry and geography are primitive types but have no Arrow vector yet, so they must be
-    // read through the non-vectorized reader.
-    if (type.typeId() == Type.TypeID.GEOMETRY || type.typeId() == Type.TypeID.GEOGRAPHY) {
+    // These primitive types have no Arrow vector yet, so they must be read through the
+    // non-vectorized reader.
+    if (type.typeId() == Type.TypeID.GEOMETRY
+        || type.typeId() == Type.TypeID.GEOGRAPHY
+        || type.typeId() == Type.TypeID.TIMESTAMP_NANO) {
       return false;
     }
 
@@ -187,9 +190,12 @@ class SparkBatch implements Batch {
 
   // conditions for using ORC batch reads:
   // - ORC vectorization is enabled
+  // - no timestamp_ns column is projected, at any depth: unlike the Arrow-based Parquet reader the
+  //   vectorized ORC reader supports nested types, so the whole projection has to be checked
   // - all tasks are of type FileScanTask and read only ORC files with no delete files
   private boolean useOrcBatchReads() {
     return readConf.orcVectorizationEnabled()
+        && TypeUtil.find(projection, type -> type.typeId() == Type.TypeID.TIMESTAMP_NANO) == null
         && taskGroups.stream().allMatch(this::supportsOrcBatchReads);
   }
 

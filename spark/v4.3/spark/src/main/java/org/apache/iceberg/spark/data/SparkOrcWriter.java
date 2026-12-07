@@ -125,7 +125,9 @@ public class SparkOrcWriter implements OrcRowWriter<InternalRow> {
           return SparkOrcValueWriters.decimal(primitive.getPrecision(), primitive.getScale());
         case TIMESTAMP_INSTANT:
         case TIMESTAMP:
-          return SparkOrcValueWriters.timestampTz();
+          return iPrimitive.typeId() == Type.TypeID.TIMESTAMP_NANO
+              ? SparkOrcValueWriters.timestampNanos()
+              : SparkOrcValueWriters.timestampTz();
         default:
           throw new IllegalArgumentException("Unhandled type " + primitive);
       }
@@ -154,6 +156,11 @@ public class SparkOrcWriter implements OrcRowWriter<InternalRow> {
     }
   }
 
+  private static boolean isNanos(TypeDescription timestampType) {
+    return ORCSchemaUtil.NANOS.equalsIgnoreCase(
+        timestampType.getAttributeValue(ORCSchemaUtil.TIMESTAMP_UNIT));
+  }
+
   static FieldGetter<?> createFieldGetter(TypeDescription fieldType) {
     // In the case of an UnknownType
     if (fieldType == null) {
@@ -176,9 +183,21 @@ public class SparkOrcWriter implements OrcRowWriter<InternalRow> {
         fieldGetter = SpecializedGetters::getInt;
         break;
       case LONG:
-      case TIMESTAMP:
-      case TIMESTAMP_INSTANT:
         fieldGetter = SpecializedGetters::getLong;
+        break;
+      case TIMESTAMP:
+        // list and map elements reach this method with only the ORC type, so the unit is read back
+        // from the attribute ORCSchemaUtil writes rather than from the Iceberg type
+        fieldGetter =
+            isNanos(fieldType)
+                ? SpecializedGetters::getTimestampNTZNanos
+                : SpecializedGetters::getLong;
+        break;
+      case TIMESTAMP_INSTANT:
+        fieldGetter =
+            isNanos(fieldType)
+                ? SpecializedGetters::getTimestampLTZNanos
+                : SpecializedGetters::getLong;
         break;
       case FLOAT:
         fieldGetter = SpecializedGetters::getFloat;
